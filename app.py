@@ -183,11 +183,19 @@ st.markdown(
 def home() -> None:
     st.title("Unified Analysis Toolkit")
     st.info(
-        "These tools are intended to be publicly accessible at no charge. "
-        "Third-party libraries have separate license terms: RTide 1.0 allows "
-        "free personal and academic use, but commercial use requires a paid "
-        "license. Check the applicable software and data-service terms for "
-        "your intended use. Provided as-is, without warranty."
+        "These tools are intended to be publicly accessible at no charge. This is my way of "
+        "giving back to my community, especially undergraduate students learning data "
+        "processing and analytics in coastal engineering.\n\n"
+        "The tools were mostly vibe-coded using low-cost models such as Haiku. Further feedback "
+        "and contributions are greatly appreciated.\n\n"
+        "Third-party libraries and data services have their own specific licenses. For example, "
+        "[RTide](https://github.com/thomasmonahan/RTide) 1.0 allows free personal and academic "
+        "use, but commercial use requires a paid license, and "
+        "[ERA5](https://cds.climate.copernicus.eu/licences/licence-to-use-copernicus-products) "
+        "data is provided under the Copernicus licence. Check the applicable terms before using "
+        "these tools for your intended purpose.\n\n"
+        "These outputs are for education and exploration. They are not a substitute for "
+        "engineering judgement or a licensed review. Provided as-is, without warranty."
     )
     def render_tool_cards(
         tools: list[tuple[str, str, str]],
@@ -261,6 +269,11 @@ def home() -> None:
             "Bed Elevation Trend Analysis",
             "Compare trend models and project bed elevation changes.",
         ),
+        (
+            "pages/under_development/06_nsga2_dredgers_planner.py",
+            "NSGA-II Dredging Fleet Planner",
+            "Find Pareto-optimal dredging plans for duration and cost with NSGA-II.",
+        ),
     ]
 
     with st.container(key="home-tool-grid"):
@@ -309,6 +322,10 @@ page = st.navigation(
             st.Page(
                 "pages/under_development/05_trend_analysis.py",
                 title="Bed Elevation Trend Analysis",
+            ),
+            st.Page(
+                "pages/under_development/06_nsga2_dredgers_planner.py",
+                title="NSGA-II Dredging Fleet Planner",
             ),
         ],
     }
