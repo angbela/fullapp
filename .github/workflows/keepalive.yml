@@ -21,13 +21,13 @@ jobs:
           npx playwright install chromium
 
       - name: Visit Streamlit apps
+        env:
+          APP_URL: ${{ vars.KEEPALIVE_URL || 'https://angthon.streamlit.app/' }}
         run: |
           node <<'EOF'
           const { chromium } = require('playwright');
 
-          const urls = [
-            'https://angthon.streamlit.app/'
-          ];
+          const urls = [process.env.APP_URL];
 
           (async () => {
             const browser = await chromium.launch({ headless: true });

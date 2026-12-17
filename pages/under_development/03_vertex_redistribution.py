@@ -1,3 +1,4 @@
+import logging
 import os
 import io
 import json
@@ -5,7 +6,6 @@ import hashlib
 import uuid
 import tempfile
 import sys
-from importlib import import_module
 import numpy as np
 import streamlit as st
 import matplotlib
@@ -14,9 +14,11 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
 
 APP_ROOT = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, APP_ROOT)
+sys.path.insert(0, os.path.join(APP_ROOT, 'shared'))
 
-mesh_density = import_module('06_mesh_density')
+import mesh_density
+
+log = logging.getLogger(__name__)
 
 OUTPUT_DIR = os.path.join(APP_ROOT, 'outputs')
 os.makedirs(OUTPUT_DIR, exist_ok=True)
@@ -198,7 +200,7 @@ def plot_geometry(polylines, bbox=None, focus_center=None, r_min=None, r_max=Non
     try:
         ax.set_aspect('equal', adjustable='box')
     except Exception:
-        pass
+        log.debug("Could not set equal aspect ratio; using default.", exc_info=True)
     ax.set_xlabel('X', fontsize=10)
     ax.set_ylabel('Y', fontsize=10)
     if title:

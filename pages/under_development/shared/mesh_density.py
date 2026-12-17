@@ -1,3 +1,4 @@
+import logging
 import ezdxf
 import numpy as np
 import matplotlib.pyplot as plt
@@ -5,6 +6,8 @@ from matplotlib.patches import Circle
 from shapely.geometry import LineString, Point
 import sys
 import os
+
+log = logging.getLogger(__name__)
 
 COLOR_MAP = {
     1: '#ff0000', 2: '#ffff00', 3: '#00ff00', 4: '#00ffff',
@@ -118,7 +121,7 @@ def extract_polylines(filepath, target_layers=None):
             lc = l.dxf.color
             layer_color = dxf_color_to_hex(lc)
         except Exception:
-            pass
+            log.debug("Could not read colour for layer %r; using entity colour.", layer, exc_info=True)
         plot_color = layer_color if layer_color else rgb
         polylines.append({
             'layer': layer,
@@ -236,10 +239,10 @@ def interactive_pick_points(ax, fig, polylines, focus_radius_guess=100):
     ax.legend(loc='best', fontsize=8)
     print(">>> Close the plot window, then enter spacing values in the console.")
     plt.show()
-    print(f"\n=== Captured parameters:")
-    print(f"  Focus center: ({focus_center[0]:.2f}, {focus_center[1]:.2f})")
-    print(f"  Focus radius (r_min distance): {r_min:.2f}")
-    print(f"  Boundary distance (r_max distance): {r_max:.2f}")
+    log.info(f"\n=== Captured parameters:")
+    log.info(f"  Focus center: ({focus_center[0]:.2f}, {focus_center[1]:.2f})")
+    log.info(f"  Focus radius (r_min distance): {r_min:.2f}")
+    log.info(f"  Boundary distance (r_max distance): {r_max:.2f}")
     min_spacing = float(input(f"\n  Enter MIN spacing inside focus zone [e.g. 10]: ") or "10")
     max_spacing = float(input(f"  Enter MAX spacing at boundary [e.g. 200]: ") or "200")
     return {
@@ -428,7 +431,7 @@ def export_dxf(polylines, filepath):
             try:
                 doc.layers.add(lname)
             except Exception:
-                pass
+                log.debug("Could not register layer %r in the output document.", lname, exc_info=True)
             used_layers[lname] = True
         coords = poly['coords']
         cat = poly.get('category', classify_polyline_category(poly))
@@ -444,12 +447,12 @@ def main():
     if not os.path.exists(dxf_file):
         dxf_file = "coastline.dxf"
     if not os.path.exists(dxf_file):
-        print("No DXF file found!")
+        log.error("No DXF file found!")
         sys.exit(1)
-    print(f"Loading DXF: {dxf_file}")
+    log.info(f"Loading DXF: {dxf_file}")
     target_layers = ['domain', 'Batas Pantai', 'batas pantai', 'Daratan', 'Kontur']
     polylines = extract_polylines(dxf_file, target_layers=target_layers)
-    print(f"Loaded {len(polylines)} polylines")
+    log.info(f"Loaded {len(polylines)} polylines")
     all_polys = []
     for p in polylines:
         if p['layer'].lower() == 'domain':
@@ -462,13 +465,13 @@ def main():
                 p['color'] = '#ff0000'
             all_polys.append(p)
     polylines = all_polys
-    print(f"After domain split: {len(polylines)} segments")
+    log.info(f"After domain split: {len(polylines)} segments")
     for i, p in enumerate(polylines):
         cat = p.get('category', '?')
-        print(f"  {i:2d}: layer={p['layer']:15s} cat={cat:12s} n={len(p['coords']):4d} color={p['color']}")
+        log.info(f"  {i:2d}: layer={p['layer']:15s} cat={cat:12s} n={len(p['coords']):4d} color={p['color']}")
     fig, ax = plt.subplots(figsize=(12, 10))
     params = interactive_pick_points(ax, fig, polylines)
-    print(f"\n=== Running redistribution...")
+    log.info(f"\n=== Running redistribution...")
     all_x = np.concatenate([p['coords'][:, 0] for p in polylines])
     all_y = np.concatenate([p['coords'][:, 1] for p in polylines])
     diag_guess = float(np.sqrt((all_x.max() - all_x.min()) ** 2 + (all_y.max() - all_y.min()) ** 2) / 50.0)
@@ -483,15 +486,15 @@ def main():
         p_new = dict(p)
         p_new['coords'] = new_coords
         redistributed.append(p_new)
-    print(f"  Points before: {total_pts_before}")
-    print(f"  Points after:  {total_pts_after}")
+    log.info(f"  Points before: {total_pts_before}")
+    log.info(f"  Points after:  {total_pts_after}")
     redistributed = snap_and_pin_endpoints(redistributed)
     xyz_path = "redistributed_points.xyz"
     export_xyz(redistributed, xyz_path)
-    print(f"\n  Exported XYZ: {xyz_path}")
+    log.info(f"\n  Exported XYZ: {xyz_path}")
     dxf_out = "redistributed.dxf"
     export_dxf(redistributed, dxf_out)
-    print(f"  Exported DXF: {dxf_out}")
+    log.info(f"  Exported DXF: {dxf_out}")
     fig2, axes = plt.subplots(1, 2, figsize=(16, 8))
     ax1, ax2 = axes
     for p in polylines:
@@ -519,8 +522,9 @@ def main():
     plt.tight_layout()
     compare_path = "before_after_comparison.png"
     plt.savefig(compare_path, dpi=150, bbox_inches='tight')
-    print(f"  Saved comparison plot: {compare_path}")
+    log.info(f"  Saved comparison plot: {compare_path}")
     plt.show()
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     main()
