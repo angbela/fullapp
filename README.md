@@ -50,6 +50,21 @@ The fetch analyzer uses the bundled coastline dataset in
 `pages/main_tools/data/coastline`.
 The ERA5 downloader requires a valid CDS API key, entered in the ERA5 page.
 
+## Update later
+
+1. Keepalive: skip the browser and use a plain HTTP request. Parked for now; keep the Playwright visit as is.
+2. Tests, lint, and CI: add `ruff` config and a test workflow, then unit tests for the numerical core. Do this before the items below that carry regression risk.
+3. Page layout rule (needs a decision): set layout once in `app.py`, or keep per-page layouts.
+4. Shared styling: move the inline CSS into one module. The ERA5 page's hardcoded colors break dark mode.
+5. NSGA-II packaging: replace the `sys.path` edits with a proper package layout.
+6. Consistent outputs: every tool gets the same download set (CSV, PNG, summary) and the same error style.
+7. Fetch analyzer speed: vectorize the bearing and distance loop, and compare output with the current version before trusting it.
+8. Caching: add `st.cache_data` to the expensive fits and downloads, watching for stale results.
+9. Method notes per tool: short "method and limits" sections.
+10. Optional TensorFlow: only the tidal analysis page uses it. Moving it to an optional extra means changing `pyproject.toml`, regenerating `uv.lock`, and reworking that import.
+11. Split the large pages: `03_wave_hindcasting.py` and `05_tidal_validation.py` become plain Python modules plus thin pages. Do this after item 2.
+12. Verify: the devcontainer image `python:1-3.13-bookworm` exists and builds, and Streamlit Cloud runs the app on Python 3.13.
+
 ## Usage and licensing
 
 The hosted tools are intended to be publicly accessible at no charge. Third-party

@@ -1,3 +1,4 @@
+import logging
 import streamlit as st
 import numpy as np
 import pandas as pd
@@ -6,6 +7,8 @@ from scipy import stats
 from datetime import datetime, timedelta
 import plotly.graph_objects as go
 import plotly.io as pio
+
+log = logging.getLogger(__name__)
 
 # =====================================================
 # Page config
@@ -689,28 +692,28 @@ if run_btn and raw_text.strip():
                 mu, sd = stats.norm.fit(data_dir)
                 fits["Normal"] = (rmse(data_dir, stats.norm.ppf(probs, mu, sd)), stats.norm(mu, sd))
             except Exception:
-                pass
+                log.debug("Normal fit failed for %s; skipping candidate.", d, exc_info=True)
 
             # Try Lognormal distribution
             try:
                 s, loc, sc = stats.lognorm.fit(data_dir, floc=0)
                 fits["Lognormal"] = (rmse(data_dir, stats.lognorm.ppf(probs, s, loc, sc)), stats.lognorm(s, loc, sc))
             except Exception:
-                pass
+                log.debug("Lognormal fit failed for %s; skipping candidate.", d, exc_info=True)
 
-            # Try Gumbel distribution with error handling
+            # Try Gumbel distribution
             try:
                 loc, sc = stats.gumbel_r.fit(data_dir)
                 fits["Gumbel"] = (rmse(data_dir, stats.gumbel_r.ppf(probs, loc, sc)), stats.gumbel_r(loc, sc))
-            except (OverflowError, ValueError, RuntimeError):
-                pass
+            except Exception:
+                log.debug("Gumbel fit failed for %s; skipping candidate.", d, exc_info=True)
 
             # Try Weibull distribution
             try:
                 c, loc, sc = stats.weibull_min.fit(data_dir, floc=0)
                 fits["Weibull"] = (rmse(data_dir, stats.weibull_min.ppf(probs, c, loc, sc)), stats.weibull_min(c, loc, sc))
             except Exception:
-                pass
+                log.debug("Weibull fit failed for %s; skipping candidate.", d, exc_info=True)
 
             # Try Log-Pearson III distribution
             try:
@@ -721,7 +724,7 @@ if run_btn and raw_text.strip():
                     (sk, loc, sc)
                 )
             except Exception:
-                pass
+                log.debug("Log-Pearson III fit failed for %s; skipping candidate.", d, exc_info=True)
 
             # Only proceed if at least one distribution fit succeeded
             if not fits:
@@ -738,6 +741,7 @@ if run_btn and raw_text.strip():
                         else fits[best][1].ppf(p), 2
                     )
                 except Exception:
+                    log.warning("Return level for %s at %s could not be computed; stored NaN.", d, rp, exc_info=True)
                     eva_table.loc[rp, d] = np.nan
 
         best_fit_df = pd.DataFrame(best_fit_rows, columns=["Direction","Best Fit","RMSE"]).set_index("Direction") if best_fit_rows else pd.DataFrame()
@@ -776,28 +780,28 @@ if run_btn and raw_text.strip():
                 mu, sd = stats.norm.fit(data_dir)
                 fits["Normal"] = (rmse(data_dir, stats.norm.ppf(probs, mu, sd)), stats.norm(mu, sd))
             except Exception:
-                pass
+                log.debug("Normal fit failed for %s; skipping candidate.", d, exc_info=True)
 
             # Try Lognormal distribution
             try:
                 s, loc, sc = stats.lognorm.fit(data_dir, floc=0)
                 fits["Lognormal"] = (rmse(data_dir, stats.lognorm.ppf(probs, s, loc, sc)), stats.lognorm(s, loc, sc))
             except Exception:
-                pass
+                log.debug("Lognormal fit failed for %s; skipping candidate.", d, exc_info=True)
 
-            # Try Gumbel distribution with error handling
+            # Try Gumbel distribution
             try:
                 loc, sc = stats.gumbel_r.fit(data_dir)
                 fits["Gumbel"] = (rmse(data_dir, stats.gumbel_r.ppf(probs, loc, sc)), stats.gumbel_r(loc, sc))
-            except (OverflowError, ValueError, RuntimeError):
-                pass
+            except Exception:
+                log.debug("Gumbel fit failed for %s; skipping candidate.", d, exc_info=True)
 
             # Try Weibull distribution
             try:
                 c, loc, sc = stats.weibull_min.fit(data_dir, floc=0)
                 fits["Weibull"] = (rmse(data_dir, stats.weibull_min.ppf(probs, c, loc, sc)), stats.weibull_min(c, loc, sc))
             except Exception:
-                pass
+                log.debug("Weibull fit failed for %s; skipping candidate.", d, exc_info=True)
 
             # Try Log-Pearson III distribution
             try:
@@ -808,7 +812,7 @@ if run_btn and raw_text.strip():
                     (sk, loc, sc)
                 )
             except Exception:
-                pass
+                log.debug("Log-Pearson III fit failed for %s; skipping candidate.", d, exc_info=True)
 
             # Only proceed if at least one distribution fit succeeded
             if not fits:
@@ -825,6 +829,7 @@ if run_btn and raw_text.strip():
                         else fits[best][1].ppf(p), 2
                     )
                 except Exception:
+                    log.warning("Return level for %s at %s could not be computed; stored NaN.", d, rp, exc_info=True)
                     eva_table_wave.loc[rp, d] = np.nan
 
         best_fit_wave_df = pd.DataFrame(
@@ -938,7 +943,8 @@ if st.session_state.processed:
                     st.subheader("🧮 Wind EVA Statistics")
                     st.dataframe(_stats_df)
             except Exception:
-                pass
+
+                log.warning("Could not build EVA summary statistics.", exc_info=True)
         else:
             st.warning("⚠️ Insufficient data for Wind EVA analysis")
 
@@ -967,7 +973,8 @@ if st.session_state.processed:
                     st.subheader("🧮 Wave EVA Statistics")
                     st.dataframe(_stats_w)
             except Exception:
-                pass
+
+                log.warning("Could not build EVA summary statistics.", exc_info=True)
         else:
             st.warning("⚠️ Insufficient data for Wave EVA analysis")
 

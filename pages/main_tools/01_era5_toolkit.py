@@ -4,6 +4,7 @@ import math
 import threading
 import time
 import io
+import os
 import pandas as pd
 
 # ─────────────────────────────────────────────
@@ -45,6 +46,16 @@ st.caption("Module 1: Submit CDS requests · Module 2: Extract .nc → .csv")
 tab1, tab2 = st.tabs(["📡 Module 1 — CDS Downloader", "📂 Module 2 — NC Extractor"])
 
 
+def _default_cds_key():
+    """Prefill the CDS key from Streamlit secrets, then from the CDS_API_KEY env var."""
+    try:
+        if "CDS_API_KEY" in st.secrets:
+            return str(st.secrets["CDS_API_KEY"])
+    except Exception:
+        pass  # no secrets file configured; fall back to the environment
+    return os.environ.get("CDS_API_KEY", "")
+
+
 # ═══════════════════════════════════════════════════════════════
 # MODULE 1 — ERA5 Fire-and-Forget Downloader (original, intact)
 # ═══════════════════════════════════════════════════════════════
@@ -81,7 +92,7 @@ with tab1:
     # ── Inputs ──
     st.subheader("🔑 CDS API")
     cds_url = st.text_input("CDS API URL", "https://cds.climate.copernicus.eu/api", key="m1_url")
-    cds_key = st.text_input("CDS API Key", type="password", key="m1_key")
+    cds_key = st.text_input("CDS API Key", value=_default_cds_key(), type="password", key="m1_key")
 
     st.subheader("📍 Location")
     lat = st.number_input("Latitude", value=-8.405187, format="%.6f", key="m1_lat")

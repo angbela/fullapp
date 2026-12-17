@@ -1,9 +1,12 @@
+import logging
 import streamlit as st
 import pandas as pd
 from rectpack import newPacker
 import matplotlib.pyplot as plt
 from pathlib import Path
 import sys
+
+log = logging.getLogger(__name__)
 sys.path.insert(0, str((Path(__file__).parent / ".packages").resolve()))
 
 st.set_page_config(layout="wide")
@@ -16,6 +19,7 @@ def load_default_excel(excel_path: Path) -> pd.DataFrame:
             df["Quantity"] = 1
         return df
     except Exception:
+        log.warning("Could not read default items from %s; using sample items.", excel_path, exc_info=True)
         return pd.DataFrame({"ID": ["A", "B", "C"], "Width": [10, 15, 20], "Length": [5, 7, 9], "Quantity": [1, 2, 1]})
 
 def example_rectangles_df() -> pd.DataFrame:
@@ -87,6 +91,7 @@ def normalize_table(value, base_df):
                 try:
                     idx = int(idx_str)
                 except Exception:
+                    log.debug("Ignoring edit for non-integer row index %r.", idx_str, exc_info=True)
                     continue
                 for k, v in changes.items():
                     if idx < len(df.index):
@@ -98,7 +103,7 @@ def normalize_table(value, base_df):
                 try:
                     drops.append(int(idx_str))
                 except Exception:
-                    pass
+                    log.debug("Ignoring deleted row index %r.", idx_str, exc_info=True)
             if drops:
                 df = df.drop([i for i in drops if i in df.index], errors="ignore")
                 df = df.reset_index(drop=True)
@@ -122,6 +127,7 @@ def run_packing(bin_w, bin_h, df):
             w = float(row["Width"])
             l = float(row["Length"])
         except Exception:
+            log.warning("Skipping row %s: Width and Length must be numeric.", r_idx, exc_info=True)
             continue
         
         # Check if ID exists and is not empty/NaN
