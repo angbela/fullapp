@@ -1,3 +1,4 @@
+import sys
 import streamlit as st
 import geopandas as gpd
 import numpy as np
@@ -5,8 +6,12 @@ import pandas as pd
 from pathlib import Path
 from shapely.geometry import Point, LineString
 from shapely.ops import unary_union
-from geopy.distance import geodesic
 import plotly.graph_objects as go
+
+# Make src/fullapp importable even when the project isn't installed
+# (e.g. Streamlit running under a Python that never ran `uv sync`).
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from fullapp.geodesy import bearing_to_sector, coast_search, geo_destinations, GEOD  # noqa: E402
 
 # ======================================================
 # Streamlit config
@@ -44,24 +49,6 @@ run = st.sidebar.button("🚀 Run Analysis")
 # ======================================================
 # Direction helpers
 # ======================================================
-def bearing_to_sector(b):
-    if b >= 337.5 or b < 22.5:
-        return "N"
-    elif b < 67.5:
-        return "NE"
-    elif b < 112.5:
-        return "E"
-    elif b < 157.5:
-        return "SE"
-    elif b < 202.5:
-        return "S"
-    elif b < 247.5:
-        return "SW"
-    elif b < 292.5:
-        return "W"
-    else:
-        return "NW"
-
 sector_colors = {
     "N": "#1f77b4",
     "NE": "#17becf",
@@ -97,26 +84,25 @@ if run:
     trimmed_lines = {}
 
     with st.spinner("Computing directional fetch..."):
-        for bearing in bearings:
-            hit = None
+        found, first_km = coast_search(
+            coastline, lat, lon, bearings, max_km, buffer_distance
+        )
 
-            for d in range(1, max_km + 1):
-                dest = geodesic(kilometers=d).destination((lat, lon), bearing)
-                pt = Point(dest.longitude, dest.latitude)
-
-                if coastline.distance(pt) <= buffer_distance:
-                    hit = pt
-                    break
-
-            if hit:
-                line = LineString([origin, hit])
-                fetch_km = geodesic((lat, lon), (hit.y, hit.x)).kilometers
+        for i, bearing in enumerate(bearings):
+            if found[i]:
+                hit_lon, hit_lat = geo_destinations(
+                    lat, lon, np.array([bearing], float), np.array([first_km[i]])
+                )
+                hit_pt = Point(float(hit_lon[0]), float(hit_lat[0]))
+                line = LineString([origin, hit_pt])
+                _, _, fetch_m = GEOD.inv(lon, lat, hit_pt.x, hit_pt.y)
+                fetch_km = fetch_m / 1000.0
             else:
-                pts = []
-                for d in range(0, max_km + 1):
-                    dest = geodesic(kilometers=d).destination((lat, lon), bearing)
-                    pts.append((dest.longitude, dest.latitude))
-                line = LineString(pts)
+                dk = np.arange(0, max_km + 1, dtype=float)
+                mlon, mlat = geo_destinations(
+                    lat, lon, np.full(dk.shape, float(bearing)), dk
+                )
+                line = LineString(np.column_stack([mlon, mlat]))
                 fetch_km = max_km
 
             sector = bearing_to_sector(bearing)
