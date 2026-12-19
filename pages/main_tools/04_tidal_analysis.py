@@ -11,7 +11,28 @@ import random
 import os
 
 # Import tidal libraries
+import sys
+from pathlib import Path
 from utide import solve, reconstruct, ut_constants
+
+# Make src/fullapp importable even when the project isn't installed.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from fullapp.styling import GREEN_DOWNLOAD_BUTTON_CSS, inject_css  # noqa: E402
+
+@st.cache_data(show_spinner=False)
+def run_utide(time_np, elev, latitude, constituents):
+    """UTide harmonic fit. Cached on its inputs, so reruns skip the solve."""
+    coef = solve(
+        time_np,
+        elev,
+        lat=latitude,
+        method="ols",
+        conf_int="linear",
+        constit=constituents,
+    )
+    fit = reconstruct(time_np, coef).h
+    return coef, fit
+
 try:
     import tensorflow as tf
     from rtide import RTide
@@ -228,16 +249,7 @@ if run_button:
         )
 
         with st.spinner("Running UTide Harmonic Analysis..."):
-            coef = solve(
-                time_np,
-                elev,
-                lat=latitude,
-                method="ols",
-                conf_int="linear",
-                constit=selected_constituents
-            )
-            tide_fit = reconstruct(time_np, coef)
-            fit = tide_fit.h
+            coef, fit = run_utide(time_np, elev, latitude, selected_constituents)
             residual = elev - fit
 
             st.session_state.results = {
@@ -472,23 +484,7 @@ if st.session_state.results is not None:
         flags=re.UNICODE
     ).strip("-.")
     safe_location = safe_location or "location"
-    st.markdown(
-        """
-        <style>
-        div[data-testid="stDownloadButton"] button {
-            background-color: #28a745;
-            border-color: #28a745;
-            color: white;
-        }
-        div[data-testid="stDownloadButton"] button:hover {
-            background-color: #218838;
-            border-color: #1e7e34;
-            color: white;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True
-    )
+    inject_css(GREEN_DOWNLOAD_BUTTON_CSS)
     st.download_button(
         label="📥 Download Excel Workbook (3 sheets)",
         data=excel_data.getvalue(),

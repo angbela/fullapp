@@ -52,18 +52,12 @@ The ERA5 downloader requires a valid CDS API key, entered in the ERA5 page.
 
 ## Update later
 
-1. Keepalive: skip the browser and use a plain HTTP request. Parked for now; keep the Playwright visit as is.
-2. Tests, lint, and CI: add `ruff` config and a test workflow, then unit tests for the numerical core. Do this before the items below that carry regression risk.
-3. Page layout rule (needs a decision): set layout once in `app.py`, or keep per-page layouts.
-4. Shared styling: move the inline CSS into one module. The ERA5 page's hardcoded colors break dark mode.
-5. NSGA-II packaging: replace the `sys.path` edits with a proper package layout.
-6. Consistent outputs: every tool gets the same download set (CSV, PNG, summary) and the same error style.
-7. Fetch analyzer speed: vectorize the bearing and distance loop, and compare output with the current version before trusting it.
-8. Caching: add `st.cache_data` to the expensive fits and downloads, watching for stale results.
-9. Method notes per tool: short "method and limits" sections.
-10. Optional TensorFlow: only the tidal analysis page uses it. Moving it to an optional extra means changing `pyproject.toml`, regenerating `uv.lock`, and reworking that import.
-11. Split the large pages: `03_wave_hindcasting.py` and `05_tidal_validation.py` become plain Python modules plus thin pages. Do this after item 2.
-12. Verify: the devcontainer image `python:1-3.13-bookworm` exists and builds, and Streamlit Cloud runs the app on Python 3.13.
+1. Tests, lint, and CI: partly done. Added `ruff` (error-catching rules, scoped to `src` and `tests`), `pytest`, and `.github/workflows/ci.yml`. The fetch math now lives in `src/fullapp/geodesy.py` with 20 unit tests; the fetch page adds `src/` to its import path, so it runs without the project installed. Still to do: confirm the CI workflow passes on GitHub, tests for the other tools' numerical code, and ruff on `pages/`.
+2. Caching: partly done. The tidal page's UTide fit and the ERA5 Module 2 NetCDF reader are cached on their inputs. Not yet: the RTide model (it holds a TensorFlow object), the wave hindcasting run (needs the refactor in item 5), and the ERA5 downloads (they submit requests, so caching doesn't fit). Shared CSS now lives in `src/fullapp/styling.py`, and the ERA5 tab styling follows the light and dark themes.
+3. Method notes per tool: short "method and limits" sections.
+4. Optional TensorFlow: only the tidal analysis page uses it. Moving it to an optional extra means changing `pyproject.toml`, regenerating `uv.lock`, and reworking that import.
+5. Split the large pages: `03_wave_hindcasting.py` and `05_tidal_validation.py` become plain Python modules plus thin pages. Do this after item 1.
+6. Verify: the devcontainer image `python:1-3.13-bookworm` exists and builds, and Streamlit Cloud runs the app on Python 3.13.
 
 ## Usage and licensing
 

@@ -1,3 +1,4 @@
+import sys
 import streamlit as st
 import cdsapi
 import math
@@ -5,40 +6,20 @@ import threading
 import time
 import io
 import os
+import tempfile
+from pathlib import Path
 import pandas as pd
+
+# Make src/fullapp importable even when the project isn't installed.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from fullapp.styling import TABS_AND_HEADERS_CSS, inject_css  # noqa: E402
 
 # ─────────────────────────────────────────────
 # PAGE CONFIG
 # ─────────────────────────────────────────────
 st.set_page_config(layout="centered", page_title="ERA5 Toolkit", page_icon="🌊")
 
-st.markdown("""
-<style>
-    .module-header {
-        background: linear-gradient(90deg, #0f3460 0%, #16213e 100%);
-        color: white;
-        padding: 0.6rem 1.2rem;
-        border-radius: 8px;
-        margin-bottom: 1rem;
-        font-size: 1.1rem;
-        font-weight: 600;
-        letter-spacing: 0.5px;
-    }
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 8px;
-    }
-    .stTabs [data-baseweb="tab"] {
-        background-color: #f0f4f8;
-        border-radius: 6px 6px 0 0;
-        padding: 8px 20px;
-        font-weight: 600;
-        color: #000000 !important;
-    }
-    .stTabs [data-baseweb="tab"] p {
-        color: #000000 !important;
-    }
-</style>
-""", unsafe_allow_html=True)
+inject_css(TABS_AND_HEADERS_CSS)
 
 st.title("🌊 ERA5 Toolkit")
 st.caption("Module 1: Submit CDS requests · Module 2: Extract .nc → .csv")
@@ -54,6 +35,49 @@ def _default_cds_key():
     except Exception:
         pass  # no secrets file configured; fall back to the environment
     return os.environ.get("CDS_API_KEY", "")
+
+
+@st.cache_data(show_spinner=False)
+def read_nc_upload(nc_bytes: bytes):
+    """Open one uploaded ERA5 .nc file and flatten it to a DataFrame.
+
+    Cached on the file contents, so reruns (e.g. changing the column
+    selector) don't re-parse the file. Returns (info, df) where info holds
+    the dataset's dims, variables, coords and attributes. Raises on failure.
+    """
+    import xarray as xr
+
+    try:
+        ds = xr.open_dataset(io.BytesIO(nc_bytes), engine="scipy")
+    except Exception:
+        # Fallback: write a temp file. mkstemp lets us close the fd before
+        # xarray opens the file, and load_dataset holds no file lock on delete.
+        tmp_fd, tmp_path = tempfile.mkstemp(suffix=".nc")
+        try:
+            with os.fdopen(tmp_fd, "wb") as tmp_f:
+                tmp_f.write(nc_bytes)
+            ds = xr.load_dataset(tmp_path, engine="netcdf4")
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass  # non-critical; temp folder will clean up
+
+    try:
+        info = {
+            "dims": dict(ds.dims),
+            "data_vars": list(ds.data_vars),
+            "coords": list(ds.coords),
+            "attrs": dict(ds.attrs),
+        }
+        df = ds.to_dataframe().reset_index()
+    finally:
+        ds.close()
+
+    # Drop all-NaN rows (ERA5 often has fill values)
+    data_cols = [c for c in df.columns if c not in ("latitude", "longitude", "time", "valid_time", "expver")]
+    df = df.dropna(subset=data_cols, how="all").copy()
+    return info, df
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -179,7 +203,7 @@ with tab2:
 
     # ── Lazy import xarray (not always installed alongside streamlit) ──
     try:
-        import xarray as xr
+        import xarray  # noqa: F401  (availability check)
         import numpy as np
         XARRAY_OK = True
     except ImportError:
@@ -206,53 +230,23 @@ with tab2:
             for uf in uploaded_files:
                 st.markdown(f"**📄 Processing:** `{uf.name}`")
 
-                # Read bytes → xarray via in-memory buffer
+                # Read bytes → flattened DataFrame (cached per file contents)
                 nc_bytes = uf.read()
                 try:
-                    # xarray needs a file path or scipy engine for in-memory bytes
-                    ds = xr.open_dataset(io.BytesIO(nc_bytes), engine="scipy")
-                except Exception:
-                    try:
-                        # fallback: write temp file
-                        import tempfile, os
-                        # Windows fix: use mkstemp so we control the fd,
-                        # then close it before xarray opens the file,
-                        # then use load_dataset (loads into memory) so no
-                        # file lock is held when we delete.
-                        tmp_fd, tmp_path = tempfile.mkstemp(suffix=".nc")
-                        try:
-                            with os.fdopen(tmp_fd, "wb") as tmp_f:
-                                tmp_f.write(nc_bytes)
-                            ds = xr.load_dataset(tmp_path, engine="netcdf4")
-                        finally:
-                            try:
-                                os.unlink(tmp_path)
-                            except OSError:
-                                pass  # non-critical; temp folder will clean up
-                    except Exception as e:
-                        st.error(f"Could not open `{uf.name}`: {e}")
-                        continue
+                    info, df_clean = read_nc_upload(nc_bytes)
+                except Exception as e:
+                    st.error(f"Could not open `{uf.name}`: {e}")
+                    continue
 
                 # ── Show dataset info ──
                 with st.expander(f"📋 Dataset info — {uf.name}", expanded=False):
-                    st.write("**Dimensions:**", dict(ds.dims))
-                    st.write("**Variables:**", list(ds.data_vars))
-                    st.write("**Coordinates:**", list(ds.coords))
-                    if hasattr(ds, "attrs") and ds.attrs:
-                        st.write("**Global attributes:**", ds.attrs)
+                    st.write("**Dimensions:**", info["dims"])
+                    st.write("**Variables:**", info["data_vars"])
+                    st.write("**Coordinates:**", info["coords"])
+                    if info["attrs"]:
+                        st.write("**Global attributes:**", info["attrs"])
 
-                # ── Convert to DataFrame ──
-                try:
-                    df = ds.to_dataframe().reset_index()
-                except Exception as e:
-                    st.error(f"Conversion failed for `{uf.name}`: {e}")
-                    ds.close()
-                    continue
-
-                # ── Drop all-NaN rows (ERA5 often has fill values) ──
-                data_cols = [c for c in df.columns if c not in ("latitude", "longitude", "time", "valid_time", "expver")]
-                df_clean = df.dropna(subset=data_cols, how="all").copy()
-
+                # ── Nearest grid point to the target coordinate ──
                 if "latitude" in df_clean.columns and "longitude" in df_clean.columns:
                     lats = np.array(pd.unique(df_clean["latitude"].values), dtype=float)
                     lons = np.array(pd.unique(df_clean["longitude"].values), dtype=float)
@@ -270,7 +264,6 @@ with tab2:
                 df_clean.insert(0, "source_file", uf.name)
 
                 all_dfs.append(df_clean)
-                ds.close()
 
                 # ── Preview ──
                 st.write(f"✅ Rows extracted: **{len(df_clean):,}** | Columns: **{list(df_clean.columns)}**")
